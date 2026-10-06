@@ -3,13 +3,20 @@ __pycache__/
 *.py[cod]
 *$py.class
 .venv/
+.venv*/
 venv/
 env/
 *.env
+*tempCodeRunnerFile*
+models.py
 
-# SQLite
+# SQLite & Data
 *.db
+*.db-wal
+*.db-shm
 *.sqlite3
+data/*
+!data/.gitkeep
 
 # Audio & benchmark data
 evaluation/samples/*

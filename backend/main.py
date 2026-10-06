@@ -1,0 +1,76 @@
+from contextlib import asynccontextmanager
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from backend.app.config import settings
+from backend.app.database import Base, SessionLocal, engine
+from backend.app.models import Course
+from backend.app.routers import courses, lectures
+
+
+def seed_default_courses():
+    db = SessionLocal()
+    try:
+        # Check if Computer Architecture course exists
+        existing = db.query(Course).filter(Course.id == "arch-301").first()
+        if not existing:
+            default_course = Course(
+                id="arch-301",
+                name="Computer Architecture",
+                code="ENCS3330",
+                vocab_prompt=(
+                    "MIPS, Instruction Set Architecture, ISA, Registers, R32, "
+                    "Instruction Formats, Addressing Modes, Assembly Language, "
+                    "ARM Programming, Organization, ALU, Datapath, Pipeline, Hazard, Cache"
+                ),
+            )
+            db.add(default_course)
+            db.commit()
+    finally:
+        db.close()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup: create tables and seed defaults
+    Base.metadata.create_all(bind=engine)
+    seed_default_courses()
+    yield
+    # Shutdown logic (if any)
+
+
+app = FastAPI(
+    title="AI Lecture Note-Taker API",
+    description="Backend service for real-time bilingual lecture transcription and synthesis",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+# Enable CORS for Phone PWA access
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # Allows all origins for local network / Tailscale access
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Include Routers
+app.include_router(courses.router)
+app.include_router(lectures.router)
+
+
+@app.get("/api/health", tags=["Health"])
+def health_check():
+    return {
+        "status": "healthy",
+        "app": settings.app_name,
+        "database": "connected",
+        "stt_model": settings.default_stt_model,
+        "groq_configured": bool(settings.groq_api_key),
+    }
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("backend.main:app", host="0.0.0.0", port=8000, reload=True)

@@ -66,6 +66,12 @@ Test how well LLMs handle Arabic lectures with English technical terms:
 ```bash
 python evaluation/benchmark_translation.py
 ```
+
+The benchmark also runs Groq `qwen/qwen3.8-27b` for ASR correction plus English translation. Supply course context with `--course` and `--glossary`, for example:
+
+```bash
+python evaluation/benchmark_translation.py --course "Computer Architecture" --glossary "MIPS, ARM, Assembly, Registers, Memory"
+```
 Or test a custom spoken phrase:
 ```bash
 python evaluation/benchmark_translation.py --text "الـ binary search بيحتاج الـ array تكون sorted الأول عشان نقدر نحسب الـ mid"

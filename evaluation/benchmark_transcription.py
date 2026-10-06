@@ -39,8 +39,18 @@ RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
 
 class STTBenchmark:
-    def __init__(self, audio_path: Path, prompt: Optional[str] = None):
+    def __init__(
+        self,
+        audio_path: Path,
+        prompt: Optional[str] = None,
+        language: str = "ar",
+        course_name: str = "University lecture",
+        glossary: str = "none yet",
+    ):
         self.audio_path = audio_path
+        self.language = language
+        self.course_name = course_name
+        self.glossary = glossary
         self.prompt = prompt or (
             "محاضرة جامعية باللغة العربية مع مصطلحات تقنية هندسية وحاسوبية باللغة الإنجليزية "
             "(Computer Science, Data Structures, Algorithms, CPU, Memory, Operating Systems)."
@@ -81,6 +91,8 @@ class STTBenchmark:
                 data = {
                     "model": model_name,
                     "response_format": "verbose_json",
+                    "language": self.language,
+                    "temperature": "0",
                     "prompt": self.prompt,
                 }
                 resp = requests.post(url, headers=headers, files=files, data=data, timeout=120)
@@ -90,6 +102,15 @@ class STTBenchmark:
                 body = resp.json()
                 text = body.get("text", "").strip()
                 segments = body.get("segments", [])
+                encoding_warning = self._encoding_warning(text)
+                # Run the correction/translation pass once on the selected
+                # turbo transcript; running it for both Whisper candidates can
+                # exceed Qwen's output-token-per-minute limit.
+                correction_translation = (
+                    self._correct_and_translate(segments)
+                    if "turbo" in model_name
+                    else None
+                )
                 self.results.append({
                     "provider": f"Groq ({model_name})",
                     "latency_sec": elapsed,
@@ -97,6 +118,8 @@ class STTBenchmark:
                     "segment_count": len(segments),
                     "text": text,
                     "segments": segments,
+                    "encoding_warning": encoding_warning,
+                    "correction_translation": correction_translation,
                     "cost_per_hr": "$0.111 / hr" if "turbo" not in model_name else "$0.04 / hr",
                 })
                 print(f"    [OK] Finished in {elapsed}s. Segments: {len(segments)}")
@@ -141,6 +164,8 @@ class STTBenchmark:
                 data = {
                     "model": model_name,
                     "response_format": "verbose_json",
+                    "language": self.language,
+                    "temperature": "0",
                     "prompt": self.prompt,
                 }
                 resp = requests.post(url, headers=headers, files=files, data=data, timeout=120)
@@ -354,9 +379,6 @@ class STTBenchmark:
 
         self.benchmark_groq("whisper-large-v3")
         self.benchmark_groq("whisper-large-v3-turbo")
-        self.benchmark_openai("whisper-1")
-        self.benchmark_deepgram("nova-2")
-        self.benchmark_gemini("gemini-1.5-flash")
 
         self.generate_reports()
 
@@ -420,9 +442,55 @@ class STTBenchmark:
                 f.write(f"- **Latency**: {r['latency_sec']}s\n")
                 f.write(f"- **Cost**: {r['cost_per_hr']}\n\n")
                 f.write(f"```text\n{r['text']}\n```\n\n")
+                correction_translation = r.get("correction_translation")
+                if correction_translation:
+                    f.write("## Corrected + English Translation\n\n")
+                    if "segments" in correction_translation:
+                        for segment in correction_translation["segments"]:
+                            f.write(
+                                f"- **{segment['id']}** corrected: {segment['corrected']}\n"
+                                f"  - English: {segment['english']}\n"
+                            )
+                    else:
+                        f.write(f"- Error: {correction_translation.get('error', 'unknown error')}\n")
+                    f.write("\n")
 
         print(f"\n[Saved] Detailed JSON report: {json_file}")
         print(f"[Saved] Detailed Markdown report: {md_file}")
+
+    @staticmethod
+    def _encoding_warning(text: str) -> Optional[str]:
+        """Detect common UTF-8/Latin-1 mojibake in saved API output."""
+        markers = ("Ã", "Â", "â", "Ø", "Ù", "�")
+        if any(marker in text for marker in markers):
+            return (
+                "Possible encoding corruption detected. The API response contains "
+                "UTF-8/Latin-1 mojibake markers; inspect the raw response before translation."
+            )
+        return None
+
+    def _correct_and_translate(self, segments: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        """Run Qwen correction + English translation on the Whisper segments."""
+        try:
+            from benchmark_translation import correct_and_translate_with_groq
+
+            input_segments = [
+                {
+                    "id": segment.get("id", index),
+                    "ts": f"{segment.get('start', 0):.2f}-{segment.get('end', 0):.2f}",
+                    "text": segment.get("text", "").strip(),
+                }
+                for index, segment in enumerate(segments)
+            ]
+            if not input_segments:
+                return None
+            return correct_and_translate_with_groq(
+                input_segments,
+                course_name=self.course_name,
+                glossary=self.glossary,
+            )
+        except Exception as exc:
+            return {"error": f"Qwen correction/translation unavailable: {exc}"}
 
 
 def main():
@@ -437,6 +505,13 @@ def main():
         type=str,
         help="Optional prompt to condition Whisper STT models on vocabulary",
     )
+    parser.add_argument(
+        "--language",
+        default="ar",
+        help="ISO-639-1 language code for the dominant spoken language (default: ar)",
+    )
+    parser.add_argument("--course", default="University lecture", help="Course name supplied to Qwen")
+    parser.add_argument("--glossary", default="none yet", help="Course vocabulary/term hints supplied to Qwen")
     args = parser.parse_args()
 
     audio_file = None
@@ -457,7 +532,13 @@ def main():
         print(f"Error: Audio file not found at {audio_file}")
         sys.exit(1)
 
-    runner = STTBenchmark(audio_file, prompt=args.prompt)
+    runner = STTBenchmark(
+        audio_file,
+        prompt=args.prompt,
+        language=args.language,
+        course_name=args.course,
+        glossary=args.glossary,
+    )
     runner.run_all()
 
 
