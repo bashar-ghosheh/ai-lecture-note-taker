@@ -33,6 +33,8 @@ class STTService:
         data = {
             "model": settings.default_stt_model,
             "response_format": "verbose_json",
+            "language": settings.default_language,
+            "temperature": "0",
         }
         if prompt:
             data["prompt"] = prompt

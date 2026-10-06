@@ -13,6 +13,12 @@ class Settings(BaseSettings):
     database_url: str = f"sqlite:///{DATA_DIR / 'lectures.db'}"
     groq_api_key: str = ""
     default_stt_model: str = "whisper-large-v3-turbo"
+    default_language: str = "ar"
+    cors_origins: str = "http://localhost:3000,http://localhost:5173"
+
+    @property
+    def allowed_cors_origins(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
     class Config:
         env_file = str(BASE_DIR / ".env")

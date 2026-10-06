@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#121417">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="LectureNotes">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+  <title>AI Lecture Note-Taker</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="header-left">
+        <span class="app-logo">🎙️</span>
+        <h1 class="app-title">LectureNote</h1>
+      </div>
+      <div class="header-status">
+        <span id="wakeLockBadge" class="badge badge-dim" title="Screen Wake Lock">☀️ Lock</span>
+        <span id="networkBadge" class="badge badge-online" title="Network status">🟢 Online</span>
+      </div>
+    </header>
+
+    <!-- Main Views Container -->
+    <main class="main-content">
+      
+      <!-- SCREEN 1: Setup & Start Lecture -->
+      <section id="viewSetup" class="view active">
+        <div class="card setup-card">
+          <h2>Start a Lecture</h2>
+          <p class="subtitle">Audio is recorded in 12s chunks and securely transcribed.</p>
+
+          <form id="startLectureForm">
+            <div class="form-group">
+              <label for="courseSelect">Course</label>
+              <div class="select-wrapper">
+                <select id="courseSelect" required>
+                  <option value="" disabled selected>Loading courses...</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="lectureTitle">Lecture Title</label>
+              <input type="text" id="lectureTitle" placeholder="e.g. Lecture 3: MIPS Instruction Formats" required>
+            </div>
+
+            <button type="submit" id="startBtn" class="btn btn-primary btn-large">
+              <span class="btn-icon">●</span> Start Recording
+            </button>
+          </form>
+        </div>
+
+        <!-- Recent Lectures List -->
+        <div class="card history-card">
+          <div class="card-header">
+            <h3>Recent Lectures</h3>
+            <button id="refreshHistoryBtn" class="btn-icon-only" title="Refresh">↻</button>
+          </div>
+          <div id="recentLecturesList" class="lectures-list">
+            <p class="empty-state">No lectures recorded yet.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 2: Active Lecture (Live Recording & Stream) -->
+      <section id="viewRecording" class="view">
+        <!-- Live Lecture Top Bar -->
+        <div class="recording-header card">
+          <div class="recording-info">
+            <div class="recording-meta">
+              <span class="pulse-dot"></span>
+              <span id="activeCourseBadge" class="course-pill">Course</span>
+              <span id="recordingTimer" class="timer">00:00:00</span>
+            </div>
+            <h2 id="activeLectureTitle" class="active-title">Lecture Title</h2>
+          </div>
+
+          <!-- Offline Buffer Status -->
+          <div id="bufferStatusContainer" class="buffer-status hidden">
+            <span class="buffer-icon">💾</span>
+            <span id="bufferStatusText">0 chunks buffered locally</span>
+          </div>
+
+          <!-- Controls -->
+          <div class="recording-actions">
+            <button id="finishLectureBtn" class="btn btn-danger">
+              ■ Finish Lecture
+            </button>
+          </div>
+        </div>
+
+        <!-- Live Transcript Feed -->
+        <div class="card transcript-card">
+          <div class="transcript-header">
+            <div class="header-titles">
+              <h3>Live Transcript</h3>
+              <span id="segmentCount" class="badge badge-dim">0 segments</span>
+            </div>
+            <label class="autoscroll-toggle">
+              <input type="checkbox" id="autoScrollCheck" checked>
+              <span>Auto-scroll</span>
+            </label>
+          </div>
+
+          <!-- Search within transcript -->
+          <div class="transcript-search">
+            <input type="search" id="transcriptSearchInput" placeholder="Search keywords in lecture...">
+          </div>
+
+          <div id="transcriptFeed" class="transcript-feed">
+            <div id="waitingPlaceholder" class="empty-feed">
+              <div class="spinner"></div>
+              <p>Listening to microphone...</p>
+              <span class="tip-text">Transcripts will appear every 10–12 seconds</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 3: Lecture Details / Review -->
+      <section id="viewDetail" class="view">
+        <div class="card detail-header-card">
+          <button id="backToHomeBtn" class="btn btn-secondary btn-sm">← Back</button>
+          <div class="detail-titles">
+            <span id="detailCourseCode" class="course-pill">Course</span>
+            <h2 id="detailLectureTitle">Lecture Details</h2>
+            <span id="detailDate" class="detail-date">Date</span>
+          </div>
+        </div>
+
+        <div class="card detail-transcript-card">
+          <h3>Full Lecture Transcript</h3>
+          <div id="detailSegmentsList" class="transcript-feed"></div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Bottom Audio Quality / Status Notice -->
+    <footer class="app-footer">
+      <span id="footerNote">Server connected to Groq Whisper Turbo</span>
+    </footer>
+  </div>
+
+  <!-- Scripts -->
+  <script src="/js/api.js"></script>
+  <script src="/js/storage.js"></script>
+  <script src="/js/audio_recorder.js"></script>
+  <script src="/js/sse_client.js"></script>
+  <script src="/js/app.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("/sw.js").then(
+          (reg) => console.log("[SW] Registered with scope:", reg.scope),
+          (err) => console.warn("[SW] Registration failed:", err)
+        );
+      });
+    }
+  </script>
+</body>
+</html>

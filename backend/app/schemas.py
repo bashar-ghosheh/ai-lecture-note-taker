@@ -59,7 +59,7 @@ class LectureResponse(BaseModel):
 
 class LectureDetailResponse(LectureResponse):
     course: Optional[CourseResponse] = None
-    segments: List[SegmentResponse] = []
+    segments: List[SegmentResponse] = Field(default_factory=list)
 
 
 class ChunkUploadResponse(BaseModel):

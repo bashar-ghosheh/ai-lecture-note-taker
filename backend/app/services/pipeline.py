@@ -29,6 +29,29 @@ async def process_audio_chunk(
     lecture = db.query(Lecture).filter(Lecture.id == lecture_id).first()
     if not lecture:
         raise ValueError(f"Lecture '{lecture_id}' not found.")
+    if lecture.status != "recording":
+        raise ValueError(f"Lecture '{lecture_id}' is not recording.")
+    if chunk_index < 0:
+        raise ValueError("chunk_index must be zero or greater.")
+
+    # A phone may retry an upload after a network timeout. Do not pay Groq
+    # twice or create duplicate transcript rows for the same chunk.
+    existing_segments = (
+        db.query(Segment)
+        .filter(
+            Segment.lecture_id == lecture_id,
+            Segment.chunk_index == chunk_index,
+        )
+        .order_by(Segment.start_time, Segment.id)
+        .all()
+    )
+    if existing_segments:
+        logger.info(
+            "Chunk %s for lecture %s already processed; returning existing segments.",
+            chunk_index,
+            lecture_id,
+        )
+        return existing_segments
 
     # Retrieve course vocabulary prompt
     vocab_prompt = lecture.course.vocab_prompt if lecture.course else None

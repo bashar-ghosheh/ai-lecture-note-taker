@@ -2,7 +2,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.app.config import settings
+from fastapi.staticfiles import StaticFiles
+
+from backend.app.config import BASE_DIR, settings
 from backend.app.database import Base, SessionLocal, engine
 from backend.app.models import Course
 from backend.app.routers import courses, lectures
@@ -36,7 +38,6 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     seed_default_courses()
     yield
-    # Shutdown logic (if any)
 
 
 app = FastAPI(
@@ -49,13 +50,13 @@ app = FastAPI(
 # Enable CORS for Phone PWA access
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Allows all origins for local network / Tailscale access
-    allow_credentials=True,
+    allow_origins=["*"],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Include Routers
+# Include API Routers
 app.include_router(courses.router)
 app.include_router(lectures.router)
 
@@ -69,6 +70,12 @@ def health_check():
         "stt_model": settings.default_stt_model,
         "groq_configured": bool(settings.groq_api_key),
     }
+
+
+# Mount Frontend PWA at root
+FRONTEND_DIR = BASE_DIR / "frontend"
+if FRONTEND_DIR.exists():
+    app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
 
 
 if __name__ == "__main__":

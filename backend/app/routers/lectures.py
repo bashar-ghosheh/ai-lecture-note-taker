@@ -76,10 +76,19 @@ async def upload_audio_chunk(
     lecture = db.query(Lecture).filter(Lecture.id == lecture_id).first()
     if not lecture:
         raise HTTPException(status_code=404, detail="Lecture not found.")
+    if lecture.status != "recording":
+        raise HTTPException(status_code=409, detail="Lecture is already completed.")
+    if chunk_index < 0:
+        raise HTTPException(status_code=400, detail="chunk_index must be zero or greater.")
 
-    audio_bytes = await audio.read()
+    # Groq's audio endpoint has a 25 MB request limit. Read one extra byte so
+    # oversized uploads can be rejected without forwarding them upstream.
+    max_audio_bytes = 25 * 1024 * 1024
+    audio_bytes = await audio.read(max_audio_bytes + 1)
     if not audio_bytes:
         raise HTTPException(status_code=400, detail="Uploaded audio chunk was empty.")
+    if len(audio_bytes) > max_audio_bytes:
+        raise HTTPException(status_code=413, detail="Audio chunk exceeds the 25 MB limit.")
 
     filename = audio.filename or f"chunk_{chunk_index}.webm"
     content_type = audio.content_type or "audio/webm"
@@ -93,8 +102,17 @@ async def upload_audio_chunk(
             filename=filename,
             mime_type=content_type,
         )
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Transcription pipeline failed: {str(e)}")
+        # Keep provider internals and configuration details out of the client
+        # response; they are logged server-side for diagnosis.
+        import logging
+        logging.getLogger(__name__).exception("Transcription pipeline failed")
+        raise HTTPException(
+            status_code=502,
+            detail="Transcription provider failed while processing the audio chunk.",
+        ) from e
 
     segment_responses = [SegmentResponse.model_validate(s, from_attributes=True) for s in segments]
     return ChunkUploadResponse(
