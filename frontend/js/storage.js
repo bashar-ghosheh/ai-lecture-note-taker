@@ -83,7 +83,7 @@ const Storage = {
   },
 
   async drainQueue(lectureId, onStatusChange) {
-    if (this.isDraining) return;
+    if (this.isDraining) return this.getPendingCount(lectureId);
     this.isDraining = true;
 
     try {
@@ -115,6 +115,7 @@ const Storage = {
       if (onStatusChange) {
         onStatusChange(remaining);
       }
+      return remaining;
     }
   },
 };

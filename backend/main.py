@@ -1,11 +1,13 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from fastapi.staticfiles import StaticFiles
 
 from backend.app.config import BASE_DIR, settings
-from backend.app.database import Base, SessionLocal, engine
+from backend.app.database import Base, SessionLocal, engine, ensure_schema
 from backend.app.models import Course
 from backend.app.routers import courses, lectures
 
@@ -36,6 +38,7 @@ def seed_default_courses():
 async def lifespan(app: FastAPI):
     # Startup: create tables and seed defaults
     Base.metadata.create_all(bind=engine)
+    ensure_schema()
     seed_default_courses()
     yield
 
@@ -60,7 +63,6 @@ app.add_middleware(
 app.include_router(courses.router)
 app.include_router(lectures.router)
 
-
 @app.get("/api/health", tags=["Health"])
 def health_check():
     return {
@@ -70,6 +72,13 @@ def health_check():
         "stt_model": settings.default_stt_model,
         "groq_configured": bool(settings.groq_api_key),
     }
+
+
+# Keep this catch-all mount after every API route so it cannot swallow
+# /api/health or the router endpoints.
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
+if FRONTEND_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
 
 
 # Mount Frontend PWA at root

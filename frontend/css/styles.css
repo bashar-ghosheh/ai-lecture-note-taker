@@ -404,6 +404,18 @@ select:focus {
   color: #f1f5f9;
 }
 
+.item-corrected {
+  font-family: var(--font-arabic);
+  font-size: 0.98rem;
+  line-height: 1.55;
+  direction: rtl;
+  text-align: right;
+  color: #cbd5e1;
+  border-top: 1px dashed #242b35;
+  padding-top: 6px;
+  margin-top: 4px;
+}
+
 .item-translation {
   font-family: var(--font-sans);
   font-size: 0.9rem;
@@ -412,6 +424,28 @@ select:focus {
   border-top: 1px dashed #242b35;
   padding-top: 6px;
   margin-top: 2px;
+}
+
+.study-pack-content h4 {
+  margin: 18px 0 8px;
+  color: #e2e8f0;
+}
+
+.study-pack-content li {
+  margin: 6px 0;
+  line-height: 1.45;
+}
+
+.study-notes {
+  white-space: pre-wrap;
+  font-family: var(--font-sans);
+  color: #cbd5e1;
+  line-height: 1.5;
+}
+
+.study-ts {
+  color: #60a5fa;
+  font-family: monospace;
 }
 
 .empty-feed {

@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     groq_api_key: str = ""
     default_stt_model: str = "whisper-large-v3-turbo"
     default_language: str = "ar"
+    translation_model: str = "qwen/qwen3.8-27b"
+    extraction_model: str = "qwen/qwen3.8-27b"
+    synthesis_model: str = "openai/gpt-oss-120b"
     cors_origins: str = "http://localhost:3000,http://localhost:5173"
 
     @property

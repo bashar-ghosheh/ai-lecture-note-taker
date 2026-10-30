@@ -29,6 +29,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const detailLectureTitle = document.getElementById("detailLectureTitle");
   const detailDate = document.getElementById("detailDate");
   const detailSegmentsList = document.getElementById("detailSegmentsList");
+  const studyPackContent = document.getElementById("studyPackContent");
 
   const networkBadge = document.getElementById("networkBadge");
   const wakeLockBadge = document.getElementById("wakeLockBadge");
@@ -164,7 +165,8 @@ document.addEventListener("DOMContentLoaded", () => {
       // Start Audio Recording
       await recorder.start(async (blob, chunkIndex) => {
         console.log(`[Recorder] Chunk ${chunkIndex} ready (${Math.round(blob.size / 1024)} KB). Storing...`);
-        // Save to IndexedDB
+        // Save to IndexedDB before attempting upload. The local queue is the
+        // source of truth when the network disappears.
         await Storage.enqueueChunk(currentLecture.id, chunkIndex, blob);
         // Drain queue
         Storage.drainQueue(currentLecture.id, updateBufferUI);
@@ -205,9 +207,12 @@ document.addEventListener("DOMContentLoaded", () => {
       <div class="item-meta">
         <span class="item-timestamp">${startMin} – ${endMin}</span>
       </div>
-      <div class="item-text">${escapeHtml(segment.original_text)}</div>
+      <div class="item-text raw-text">${escapeHtml(segment.original_text)}</div>
     `;
 
+    if (segment.corrected_text && segment.corrected_text !== segment.original_text) {
+      html += `<div class="item-corrected">${escapeHtml(segment.corrected_text)}</div>`;
+    }
     if (segment.english_text) {
       html += `<div class="item-translation">${escapeHtml(segment.english_text)}</div>`;
     }
@@ -228,7 +233,7 @@ document.addEventListener("DOMContentLoaded", () => {
     finishLectureBtn.textContent = "Finalizing...";
 
     // 1. Stop recorder
-    recorder.stop();
+    await recorder.stop();
     stopTimer();
     wakeLockBadge.className = "badge badge-dim";
 
@@ -236,20 +241,40 @@ document.addEventListener("DOMContentLoaded", () => {
     sseClient.disconnect();
 
     // 3. Ensure any pending chunks in IndexedDB finish uploading
-    await Storage.drainQueue(currentLecture.id, updateBufferUI);
+    while (Storage.isDraining) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const remainingChunks = await Storage.drainQueue(currentLecture.id, updateBufferUI);
+    while (Storage.isDraining) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const finalPendingCount = await Storage.getPendingCount(currentLecture.id);
+    if (remainingChunks > 0 || finalPendingCount > 0) {
+      alert(
+        `${Math.max(remainingChunks, finalPendingCount)} audio chunk(s) are still waiting to upload. ` +
+        "Keep this page open and try Finish Lecture again when the connection is stable."
+      );
+      finishLectureBtn.disabled = false;
+      finishLectureBtn.textContent = "Finish Lecture";
+      return;
+    }
 
     // 4. Mark lecture finished on server
+    let lectureFinished = false;
     try {
       await API.finishLecture(currentLecture.id);
+      lectureFinished = true;
       await loadRecentLectures();
       openLectureDetail(currentLecture.id);
     } catch (err) {
       alert(`Error finishing lecture: ${err.message}`);
-      showView("viewSetup");
+      // Keep the active lecture in memory so the user can retry without
+      // losing its ID or any locally queued chunks.
+      showView("viewRecording");
     } finally {
       finishLectureBtn.disabled = false;
       finishLectureBtn.textContent = "■ Finish Lecture";
-      currentLecture = null;
+      if (lectureFinished) currentLecture = null;
     }
   });
 
@@ -275,8 +300,11 @@ document.addEventListener("DOMContentLoaded", () => {
             <div class="item-meta">
               <span class="item-timestamp">${startMin} – ${endMin}</span>
             </div>
-            <div class="item-text">${escapeHtml(seg.original_text)}</div>
+            <div class="item-text raw-text">${escapeHtml(seg.original_text)}</div>
           `;
+          if (seg.corrected_text && seg.corrected_text !== seg.original_text) {
+            html += `<div class="item-corrected">${escapeHtml(seg.corrected_text)}</div>`;
+          }
           if (seg.english_text) {
             html += `<div class="item-translation">${escapeHtml(seg.english_text)}</div>`;
           }
@@ -285,9 +313,43 @@ document.addEventListener("DOMContentLoaded", () => {
         });
       }
 
+      await renderStudyPack(lectureId);
+
       showView("viewDetail");
     } catch (err) {
       alert(`Failed to load lecture details: ${err.message}`);
+    }
+  }
+
+  async function renderStudyPack(lectureId) {
+    try {
+      const result = await API.getStudyPack(lectureId);
+      if (result.status !== "completed" || !result.payload) {
+        studyPackContent.innerHTML = `<p class="empty-state">Study pack status: ${escapeHtml(result.status)}</p>`;
+        return;
+      }
+      const pack = result.payload;
+      const concepts = (pack.key_concepts || []).map((item) =>
+        `<li><strong>${escapeHtml(item.name)}</strong> — ${escapeHtml(item.explanation)} <span class="study-ts">[${escapeHtml(item.ts)}]</span></li>`
+      ).join("");
+      const tasks = (pack.tasks || []).map((item) =>
+        `<li><strong>${escapeHtml(item.type)}</strong>: ${escapeHtml(item.description)}${item.due_date ? ` — ${escapeHtml(item.due_date)}` : ""}</li>`
+      ).join("");
+      const cards = (pack.flashcards || []).map((item) =>
+        `<li><strong>${escapeHtml(item.front)}</strong><br>${escapeHtml(item.back)}</li>`
+      ).join("");
+      const quiz = (pack.quiz || []).map((item) =>
+        `<li>${escapeHtml(item.question)}<br><em>${escapeHtml(item.answer)}</em></li>`
+      ).join("");
+      studyPackContent.innerHTML = `
+        <h4>Lecture Notes</h4><pre class="study-notes">${escapeHtml(pack.lecture_notes || "")}</pre>
+        <h4>Key Concepts</h4><ol>${concepts || "<li>None identified</li>"}</ol>
+        <h4>Study Priorities</h4><ol>${(pack.study_priorities || []).map((x) => `<li><strong>${escapeHtml(x.what)}</strong>: ${escapeHtml(x.why)}</li>`).join("")}</ol>
+        <h4>Tasks</h4><ul>${tasks || "<li>None identified</li>"}</ul>
+        <h4>Flashcards</h4><ol>${cards || "<li>None generated</li>"}</ol>
+        <h4>Quiz</h4><ol>${quiz || "<li>None generated</li>"}</ol>`;
+    } catch (err) {
+      studyPackContent.innerHTML = `<p class="empty-state">Study pack unavailable: ${escapeHtml(err.message)}</p>`;
     }
   }
 

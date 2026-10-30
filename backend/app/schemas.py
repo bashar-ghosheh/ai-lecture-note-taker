@@ -1,5 +1,5 @@
 import datetime
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 
@@ -32,6 +32,7 @@ class SegmentResponse(BaseModel):
     start_time: float
     end_time: float
     original_text: str
+    corrected_text: Optional[str] = None
     english_text: Optional[str] = None
     created_at: datetime.datetime
 
@@ -60,6 +61,13 @@ class LectureResponse(BaseModel):
 class LectureDetailResponse(LectureResponse):
     course: Optional[CourseResponse] = None
     segments: List[SegmentResponse] = Field(default_factory=list)
+
+
+class StudyPackResponse(BaseModel):
+    lecture_id: str
+    status: str
+    payload: Optional[Dict[str, Any]] = None
+    error: Optional[str] = None
 
 
 class ChunkUploadResponse(BaseModel):

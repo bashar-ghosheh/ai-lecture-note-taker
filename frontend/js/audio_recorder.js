@@ -1,7 +1,6 @@
 // Audio Capture Engine with 12s independent chunking & Screen WakeLock
 class AudioRecorder {
   constructor(chunkDurationMs = 12000) {
-    self = this;
     this.chunkDurationMs = chunkDurationMs;
     this.stream = null;
     this.currentRecorder = null;
@@ -10,6 +9,8 @@ class AudioRecorder {
     this.wakeLock = null;
     this.chunkTimer = null;
     this.onChunkReady = null;
+    this.stopPromise = null;
+    this.resolveStop = null;
     this.mimeType = this._detectSupportedMimeType();
 
     // Re-acquire wake lock if tab is switched back
@@ -100,19 +101,30 @@ class AudioRecorder {
     };
 
     this.currentRecorder.onstop = () => {
-      if (recordedChunks.length > 0) {
-        const audioBlob = new Blob(recordedChunks, {
-          type: this.currentRecorder.mimeType || this.mimeType || "audio/webm",
-        });
-        if (this.onChunkReady) {
-          this.onChunkReady(audioBlob, currentIdx);
+      const finishChunk = async () => {
+        if (recordedChunks.length > 0 && this.onChunkReady) {
+          const audioBlob = new Blob(recordedChunks, {
+            type: this.currentRecorder.mimeType || this.mimeType || "audio/webm",
+          });
+          await this.onChunkReady(audioBlob, currentIdx);
         }
-      }
 
-      // Immediately start the next chunk cycle if still recording
-      if (this.isRecording) {
-        this._startNextChunk();
-      }
+        if (this.isRecording) this._startNextChunk();
+        if (this.resolveStop) {
+          this.resolveStop();
+          this.resolveStop = null;
+          this.stopPromise = null;
+        }
+      };
+
+      finishChunk().catch((err) => {
+        console.error("[Recorder] Failed to persist final chunk:", err);
+        if (this.resolveStop) {
+          this.resolveStop();
+          this.resolveStop = null;
+          this.stopPromise = null;
+        }
+      });
     };
 
     this.currentRecorder.start();
@@ -126,11 +138,20 @@ class AudioRecorder {
   }
 
   stop() {
+    if (!this.isRecording) return Promise.resolve();
+
+    this.stopPromise = new Promise((resolve) => {
+      this.resolveStop = resolve;
+    });
     this.isRecording = false;
     clearTimeout(this.chunkTimer);
 
     if (this.currentRecorder && this.currentRecorder.state === "recording") {
       this.currentRecorder.stop();
+    } else if (this.resolveStop) {
+      this.resolveStop();
+      this.resolveStop = null;
+      this.stopPromise = null;
     }
 
     if (this.stream) {
@@ -139,5 +160,6 @@ class AudioRecorder {
     }
 
     this._releaseWakeLock();
+    return this.stopPromise;
   }
 }

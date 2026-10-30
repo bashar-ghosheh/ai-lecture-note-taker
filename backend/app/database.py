@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 from backend.app.config import settings
 
@@ -31,3 +31,12 @@ def get_db():
     finally:
         db.close()
 
+
+def ensure_schema():
+    """Apply the small additive migrations needed by the MVP database."""
+    if not settings.database_url.startswith("sqlite"):
+        return
+    with engine.begin() as connection:
+        columns = {column["name"] for column in inspect(connection).get_columns("segments")}
+        if columns and "corrected_text" not in columns:
+            connection.execute(text("ALTER TABLE segments ADD COLUMN corrected_text TEXT"))

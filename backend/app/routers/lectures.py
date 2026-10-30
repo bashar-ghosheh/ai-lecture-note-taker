@@ -1,5 +1,6 @@
 import asyncio
 import datetime
+import json
 from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import StreamingResponse
@@ -13,9 +14,11 @@ from backend.app.schemas import (
     LectureDetailResponse,
     LectureResponse,
     SegmentResponse,
+    StudyPackResponse,
 )
 from backend.app.services.pipeline import process_audio_chunk
 from backend.app.services.sse_broadcaster import broadcaster
+from backend.app.services.study_service import study_service
 
 router = APIRouter(prefix="/api/lectures", tags=["Lectures"])
 
@@ -58,6 +61,23 @@ def get_lecture_details(lecture_id: str, db: Session = Depends(get_db)):
     if not lecture:
         raise HTTPException(status_code=404, detail="Lecture not found.")
     return lecture
+
+
+@router.get("/{lecture_id}/study-pack", response_model=StudyPackResponse)
+def get_study_pack(lecture_id: str, db: Session = Depends(get_db)):
+    lecture = db.query(Lecture).filter(Lecture.id == lecture_id).first()
+    if not lecture:
+        raise HTTPException(status_code=404, detail="Lecture not found.")
+    pack = lecture.study_pack
+    if not pack:
+        return StudyPackResponse(lecture_id=lecture_id, status="not_started")
+    payload = json.loads(pack.payload_json) if pack.payload_json else None
+    return StudyPackResponse(
+        lecture_id=lecture_id,
+        status=pack.status,
+        payload=payload,
+        error=pack.error_message,
+    )
 
 
 @router.post("/{lecture_id}/chunks", response_model=ChunkUploadResponse)
@@ -124,7 +144,7 @@ async def upload_audio_chunk(
 
 
 @router.post("/{lecture_id}/finish", response_model=LectureResponse)
-def finish_lecture(lecture_id: str, db: Session = Depends(get_db)):
+async def finish_lecture(lecture_id: str, db: Session = Depends(get_db)):
     """Mark a lecture as completed."""
     lecture = db.query(Lecture).filter(Lecture.id == lecture_id).first()
     if not lecture:
@@ -133,6 +153,7 @@ def finish_lecture(lecture_id: str, db: Session = Depends(get_db)):
     lecture.status = "completed"
     lecture.ended_at = datetime.datetime.utcnow()
     db.commit()
+    await study_service.build_study_pack(db, lecture)
     db.refresh(lecture)
     return lecture
 

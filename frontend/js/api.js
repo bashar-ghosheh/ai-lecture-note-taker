@@ -32,6 +32,12 @@ const API = {
     return res.json();
   },
 
+  async getStudyPack(lectureId) {
+    const res = await fetch(`${this.baseUrl}/api/lectures/${lectureId}/study-pack`);
+    if (!res.ok) throw new Error(`Failed to fetch study pack: ${res.statusText}`);
+    return res.json();
+  },
+
   async getRecentLectures() {
     const res = await fetch(`${this.baseUrl}/api/lectures`);
     if (!res.ok) throw new Error(`Failed to list lectures: ${res.statusText}`);
