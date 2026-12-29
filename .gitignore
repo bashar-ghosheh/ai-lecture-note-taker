@@ -8,7 +8,6 @@ venv/
 env/
 *.env
 *tempCodeRunnerFile*
-models.py
 
 # SQLite & Data
 *.db

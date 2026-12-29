@@ -36,8 +36,6 @@ flowchart LR
 | Stage 4 | Always-on Raspberry Pi + Tailscale deployment | In progress |
 | Stage 5 | Post-lecture bilingual study pack generation (`GET /api/lectures/{id}/study-pack`) | Implemented |
 
-> **Repository note:** `backend/app/models.py` is currently excluded by `.gitignore` and not committed in this repository, so running the backend from a fresh clone requires providing the SQLAlchemy ORM model definitions referenced by `backend/app/routers/` and `backend/app/services/`.
-
 ## API Endpoints
 
 - `GET /api/health` — service health, active STT model, and Groq API configuration status
