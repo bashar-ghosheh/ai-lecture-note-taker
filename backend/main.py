@@ -4,8 +4,6 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from fastapi.staticfiles import StaticFiles
-
 from backend.app.config import BASE_DIR, settings
 from backend.app.database import Base, SessionLocal, engine, ensure_schema
 from backend.app.models import Course
@@ -53,7 +51,7 @@ app = FastAPI(
 # Enable CORS for Phone PWA access
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.allowed_cors_origins,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -76,14 +74,8 @@ def health_check():
 
 # Keep this catch-all mount after every API route so it cannot swallow
 # /api/health or the router endpoints.
-FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
-if FRONTEND_DIR.is_dir():
-    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
-
-
-# Mount Frontend PWA at root
 FRONTEND_DIR = BASE_DIR / "frontend"
-if FRONTEND_DIR.exists():
+if FRONTEND_DIR.is_dir():
     app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
 
 
